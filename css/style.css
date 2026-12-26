@@ -92,9 +92,12 @@ button.right::before { content: '✓ '; }
 .big { font: 400 4rem/1 var(--serif); text-align: center; color: var(--velvet); }
 
 /* ритм */
+.lanes { display: flex; gap: 6px; width: 100%; margin: 0 auto; } .lanes span { min-width: 0; height: 54px; border: 3px solid #8f868c; border-radius: 10px; background: var(--sheet); display: flex; align-items: center; } .lanes b { flex: 1; text-align: center; font: 700 1.15rem var(--sans); color: var(--soft); }
+.lanes .rest { border-style: dashed; background: none; } .lanes .on:not(b) { background: #f3e4e6; border-color: var(--velvet); } .lanes b.on { color: var(--velvet); text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 5px; }
+.beats.rise { padding: 28px 0; }
 .beats { display: flex; justify-content: center; gap: 20px; } .beats span { width: 54px; height: 54px; border-radius: 50%; border: 3px solid #8f868c; display: grid; place-items: center; font: 700 1.2rem var(--sans); color: var(--soft); background: var(--sheet); }
 .beats span.on { background: var(--velvet); border-color: var(--velvet); color: #fff; }
-.pad { width: 100%; min-height: clamp(104px, 19vh, 220px); font-size: 1.4rem; border-width: 3px; border-color: var(--velvet); user-select: none; -webkit-user-select: none; touch-action: none; } .pad.hit { background: var(--velvet); color: #fff; } .pad:disabled { border-color: #b9b1b4; opacity: .7; }
+.pad { width: 100%; min-height: clamp(92px, 13vh, 200px); font-size: 1.4rem; border-width: 3px; border-color: var(--velvet); user-select: none; -webkit-user-select: none; touch-action: none; } .pad.hit { background: var(--velvet); color: #fff; } .pad:disabled { border-color: #b9b1b4; opacity: .7; }
 
 /* списки, прогресс, настройки */
 .list { display: grid; gap: 12px; margin-top: 16px; } .list .sheet { display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; padding: 16px 22px; }

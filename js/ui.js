@@ -17,7 +17,8 @@ export class Stage {
     $('.top button', root).onclick = () => { this.destroy(); exit(); };
     this.askEl = $('.ask', root); this.mid = $('.mid', root); this.fbEl = $('.fb', root); this.actEl = $('.acts', root);
     this.key = e => {
-      if (e.repeat || this.dead || document.querySelector('dialog[open]')) return;
+      if (this.dead || document.querySelector('dialog[open]')) return;
+      if (e.repeat) { if (this.onKey && e.key === ' ') e.preventDefault(); return; }
       if (this.onKey?.(e)) { e.preventDefault(); return; }
       const inBtn = e.target.closest?.('button,[role=button]');
       if (e.key === 'Enter' && !inBtn) $('.acts .go:not(:disabled)', root)?.click();
@@ -45,7 +46,7 @@ export class Stage {
       this.done = v => { this.done = () => {}; if (!this.dead) res(v); };
       for (const b of list.filter(Boolean)) {
         const x = el(`<button class="${b.go ? 'go' : b.quiet ? 'quiet' : ''}"${b.space ? ' data-space' : ''}>${b.label}</button>`);
-        x.onclick = () => b.do ? b.do(x) : this.done(b.v); this.actEl.append(x);
+        x.onclick = e => { if (e.detail) x.blur(); /* после мыши пробел не должен нажимать ту же кнопку */ b.do ? b.do(x) : this.done(b.v); }; this.actEl.append(x);
       }
     });
   }
