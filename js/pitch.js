@@ -164,7 +164,7 @@ export function judgeTimed(targets, starts, lens, frames, { tol = 55 } = {}) {
   const fr = frames.filter(f => f.midi != null), n = targets.length; if (fr.length < 5) return { empty: true, notes: targets.map(() => ({ hit: false, missed: true })), hits: 0, offset: 0, lag: 0 };
   let best = null;
   for (let lag = 0; lag <= .5; lag += .08) {
-    const ds = targets.map((m, i) => { const a = starts[i] + lag + Math.min(.18, lens[i] * .25), b = starts[i] + lag + lens[i] - .03, v = fr.filter(f => f.t >= a && f.t <= b).map(f => diff(f.midi, m)); return v.length < 4 ? null : med(v); });
+    const ds = targets.map((m, i) => { const a = starts[i] + lag + Math.min(.18, lens[i] * .25), b = starts[i] + lag + lens[i] - .03, v = fr.filter(f => f.t >= a && f.t <= b).map(f => diff(f.midi, m)); return v.length < Math.max(4, (b - a) * 10) ? null : med(v); /* звучала хотя бы пятую часть */ });
     const heard = ds.filter(d => d != null), mid = heard.length ? med(heard) : 0;
     for (const off of [0, mid]) {
       const hits = ds.filter(d => d != null && Math.abs(d - off) * 100 <= tol).length; if (off && (Math.abs(off) < .4 || hits < Math.max(2, n * .75))) continue;

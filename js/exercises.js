@@ -4,7 +4,7 @@ import { mic } from './mic.js';
 import { Staff } from './notation.js';
 import { segment, judge, judgeTaps, judgeTimed, med, diff } from './pitch.js';
 import { name, fullName, cap, place, parse, note, onsets, sung, midi, plural } from './music.js';
-import { el, $, sleep, esc } from './ui.js';
+import { el, $, sleep, esc, Roll } from './ui.js';
 import { tonicOf } from './engine.js';
 import { CARDS } from './cards.js';
 
@@ -396,10 +396,18 @@ export async function songScreen(ui, E, c, it, { lesson = true } = {}) {
   const s = c.song, st0 = E.songState(s.id), P = s.phrases.length; let part = -1, bpm = E.s.set.bpm + 6, tr = 0, labels = E.s.set.labels, score = null, step = st0.heard ? 1 : 0, st;
   const notes = () => part < 0 ? s.all : s.phrases[part], words = () => part < 0 ? s.allWords : s.words?.[part], shift = () => E.shiftFor(s.all) + tr;
   const canSing = E.songOpen(s); ui.begin(esc(s.title), esc(s.by));
-  const line = el('<div class="say" role="status"></div>'), host = el('<div class="sheet"><div class="staffbox"></div></div>'), tools = el('<div class="tools"></div>'); const songTop = el('<div class="songtop"></div>'); songTop.append(line, ui.fbEl); ui.mid.append(songTop, host, tools); ui.mid.style.justifyContent = 'flex-start'; // подсказка и разбор всегда на виду, даже если ноты прокручены
+  const line = el('<div class="say" role="status"></div>'), host = el('<div class="sheet notewin"><div class="staffbox"></div></div>'), graph = el('<div class="sheet roll"></div>'), tools = el('<div class="tools"></div>'); const songTop = el('<div class="songtop"></div>'); songTop.append(line, ui.fbEl); ui.mid.append(songTop, host, graph, tools); const roll = new Roll(graph); ui.root.classList.add('songmode'); ui.off(() => { roll.destroy(); ui.root.classList.remove('songmode'); }); ui.mid.style.justifyContent = 'flex-start'; // подсказка и разбор всегда на виду, даже если ноты прокручены
   ui.off(() => { ui.mid.style.justifyContent = ''; ui.actEl.before(ui.fbEl); });
   const say = (t = '', k = '') => { line.textContent = t; line.className = 'say ' + k; };
-  const draw = () => { bad = []; st?.destroy(); st = new Staff(host.firstElementChild, notes(), { time: s.time, key: s.key, pickup: s.pickup, lyrics: words(), labels, room: true }); }; ui.off(() => st.destroy());
+  const draw = () => { bad = []; st?.destroy(); st = new Staff(host.firstElementChild, notes(), { time: s.time, key: s.key, pickup: s.pickup, lyrics: words(), labels, room: true, scale: .85 }); const n = notes(); roll.set(n, { labels: labels || !words() ? (labels ? sung(n).map(x => name(x.id)) : []) : words(), lead: s.time[0] - (s.pickup || 0), meter: s.time[0], tol: Math.max(50, E.tol) }); fitAll(); }; ui.off(() => st.destroy());
+  // Ноты и график делят место между подсказкой и кнопками: целые строки нот сверху, остальное — графику.
+  const fitAll = () => {
+    if (!st || ui.dead || !host.isConnected) return; const cv = roll.cv, extra = graph.offsetHeight - cv.clientHeight, free = innerHeight - (host.getBoundingClientRect().top + scrollY) - ui.actEl.offsetHeight - 16, room = free - extra - 150;
+    const base = st.rowPx() / st.o.scale * .85, sc = Math.max(.5, Math.min(.85, .85 * (room - 8) / base)); if (Math.abs(sc - st.o.scale) > .02) { st.o.scale = sc; st.draw(); }
+    const rh = st.rowPx(), all = Math.round(st.svg.getBoundingClientRect().height / rh), k = Math.max(1, Math.min(all, Math.floor((room - 8) / rh))); host.style.height = Math.ceil(k * rh + 8) + 'px';
+    cv.style.height = Math.max(150, Math.min(320, free - extra - k * rh - 8)) + 'px'; roll.fit(); roll.paint(); if (st.cur != null) st.reveal(st.cur);
+  };
+  let raf = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fitAll); }); ro.observe(ui.actEl); ro.observe(songTop); addEventListener('resize', fitAll); ui.off(() => { ro.disconnect(); removeEventListener('resize', fitAll); });
   // running — что сейчас идёт. Смена фразы, темпа или высоты на ходу начинает то же самое сначала, уже по-новому.
   let running = null, bad = [];
   const row = () => {
@@ -410,7 +418,13 @@ export async function songScreen(ui, E, c, it, { lesson = true } = {}) {
     b('Названия нот', () => { labels = !labels; draw(); }, labels);
   };
   draw(); row();
-  const play = async o => { const n = notes(), my = st; const f = await audio.play(n, { shift: shift(), bpm, meter: s.time[0], pickup: s.pickup || 0, onNote: i => !n[i].rest && my.cursor(i), ...o }); my.cursor(null); return f; };
+  // Ноты сверху ведёт рамка, под ними на графике — нужная высота и голос. Конец строки открывает следующую заранее.
+  const play = async o => {
+    const n = notes(), my = st, ear = voiceOn() && running !== 'hear' && (running === 'alone' || !E.s.set.speakers);
+    const p = audio.play(n, { shift: shift(), bpm, meter: s.time[0], pickup: s.pickup || 0, onNote: i => { if (n[i].rest) return; my.cursor(i); const next = my.pos[i + 1]; if (next && next.row !== my.pos[i].row) setTimeout(() => my.cur === i && my.reveal(i + 1), n[i].d * 60 / bpm * 500); }, ...o });
+    const seq = audio.seq; if (!seq) return p; roll.shift = shift(); roll.run(seq); graph.classList.toggle('deaf', !ear); const un = ear ? ui.off(mic.sub(f => roll.push(f), { over: true })) : null;
+    const f = await p; un?.(); if (roll.seq === seq) roll.halt(); my.cursor(null); return f;
+  };
   /** Спеть всё подряд в темпе. Рамка идёт сама, сайт только слушает; разбор — после. → результат | null, если прервали */
   const alone = async tk => {
     const n = notes(), S = sung(n), my = st, first = n.findIndex(x => !x.rest); my.cursor(first); say('Первая нота');
@@ -422,28 +436,28 @@ export async function songScreen(ui, E, c, it, { lesson = true } = {}) {
   };
   const fix = async () => {
     const n = notes(); ui.fb('info', 'Рояль играет каждую неточную ноту. Повторите её — рамка перейдёт к следующей.');
-    return follow(ui, E, st, n, shift(), { playEach: true, only: bad, sc: { aim() {}, push() {}, text: say }, extra: [{ label: 'Закончить разбор', v: 'stop' }] });
+    return follow(ui, E, st, n, shift(), { playEach: true, only: bad, sc: { aim() {}, push: (fr, r) => roll.probe(st.cur, r?.d, r?.state === 'ok'), text: say }, extra: [{ label: 'Закончить разбор', v: 'stop' }] });
   };
   let v = null;
   for (;;) {
     v ||= await ui.choose([{ label: 'Послушать', v: 'hear', go: step === 0, space: 1 }, { label: 'Петь вместе', v: 'along', go: step === 1 }, canSing && { label: score == null ? 'Спеть без рояля' : 'Спеть ещё раз', v: 'alone', go: step === 2 }, bad.length > 0 && { label: 'Разобрать', v: 'fix' }, { label: lesson ? 'Дальше' : 'К списку', v: 'next', go: step > 2 || (!canSing && step > 1) }]);
     if (v === 'next') break;
-    if (v === 'fix') { running = v; const r = await fix(); running = null; if (ui.dead) return null; audio.stop(); say(); st.cursor(null); if (r !== 'stop') { bad = []; step = 2; ui.fb('ok', 'Разобрали. Теперь спойте всё ещё раз подряд.'); } else ui.fb(); v = null; continue; }
+    if (v === 'fix') { running = v; const r = await fix(); running = null; if (ui.dead) return null; audio.stop(); say(); st.cursor(null); roll.hot = null; roll.marks = { ...st.marks }; roll.paint(); if (r !== 'stop') { bad = []; step = 2; ui.fb('ok', 'Разобрали. Теперь спойте всё ещё раз подряд.'); } else ui.fb(); v = null; continue; }
     ui.fb(); st.clear(); bad = []; st._row = null; running = v; const tk = { on: true }, ph = voiceOn() && !E.s.set.speakers;
     const ctl = ui.choose([{ label: 'Начать сначала', v: 'redo', space: 1 }, { label: 'Остановить', v: 'stop' }]);
     const job = v === 'hear' ? play() : v === 'along' ? along(ui, E, st, notes(), shift(), o => play({ onBeat: (b, k) => say(b < 0 ? `Приготовьтесь: ${k + 1}` : !voiceOn() || ph ? 'Пойте вместе с роялем' : 'Пойте. С колонками голос не проверяется'), ...o })) : alone(tk);
     const r = await Promise.race([ctl.then(cmd => ({ cmd })), job.then(x => ({ x }))]); tk.on = false; if (r.cmd) { audio.stop(); await job; }
-    running = null; if (ui.dead) return null; say(); if (r.cmd) { st.clear(); if (r.cmd === 'stop') v = null; continue; }
+    running = null; if (ui.dead) return null; say(); if (r.cmd) { st.clear(); roll.clear(); roll.paint(); if (r.cmd === 'stop') v = null; continue; }
     const x = r.x, was = v; v = null;
     if (was === 'hear' && x) { E.songMark(s.id, 'heard'); step = Math.max(step, 1); }
-    else if (was === 'along' && x?.done) { E.songMark(s.id, 'along'); step = Math.max(step, 2); ui.fb(ph ? alongResult(x)[0] : 'info', (ph ? alongResult(x)[1] + ' ' : '') + (canSing ? 'Попробуйте теперь без рояля. Можно по одной фразе.' : 'Самостоятельно споём, когда познакомимся с нотами: ' + E.songNeeds(s).map(name).join(', ') + '.')); }
+    else if (was === 'along' && x?.done) { E.songMark(s.id, 'along'); step = Math.max(step, 2); if (ph) { roll.marks = { ...st.marks }; roll.paint(); roll.win.scrollLeft = 0; st.reveal(notes().findIndex(y => !y.rest)); } ui.fb(ph ? alongResult(x)[0] : 'info', (ph ? alongResult(x)[1] + ' ' : '') + (canSing ? 'Попробуйте теперь без рояля. Можно по одной фразе.' : 'Самостоятельно споём, когда познакомимся с нотами: ' + E.songNeeds(s).map(name).join(', ') + '.')); }
     else if (was === 'alone' && x) {
       const n = notes(), len = sung(n).length; let sc;
       if (!x.notes) sc = await selfCheck(ui, () => play());
       else {
         const [k, m] = sayResult(x, len); sc = x.hits / len; if (x.empty) { ui.fb(k, m); continue; }
-        paint(st, n, x); let q = 0; bad = n.map((y, i) => y.rest || x.notes[q++].hit ? -1 : i).filter(i => i >= 0);
-        ui.fb(k, (bad.length > 1 ? `Совпало ${x.hits} из ${len}. Стрелка ↑ — спеть выше, ↓ — ниже.` : m) + (x.lag >= .4 ? ' Вступайте чуть раньше, вместе с рамкой.' : '')); scrollTo({ top: 0, behavior: 'smooth' });
+        paint(st, n, x); roll.marks = { ...st.marks }; roll.paint(); roll.win.scrollLeft = 0; st.reveal(n.findIndex(y => !y.rest)); let q = 0; bad = n.map((y, i) => y.rest || x.notes[q++].hit ? -1 : i).filter(i => i >= 0);
+        ui.fb(k, (bad.length > 1 ? `Совпало ${x.hits} из ${len}. Жёлтые ноты — мимо.` : m) + (x.lag >= .4 ? ' Вступайте чуть раньше, вместе с рамкой.' : '')); scrollTo({ top: 0, behavior: 'smooth' });
       }
       score = Math.max(score ?? 0, sc); E.songMark(s.id, 'alone', part < 0 || P === 1 ? sc : sc * .75); step = sc >= .99 ? 3 : 2;
     }

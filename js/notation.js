@@ -162,8 +162,12 @@ export class Staff {
   cursor(i) {
     this.cur = i; this.gs.forEach((g, k) => g.classList.toggle('on', k === i));
     if (i == null) this.voice(null);
-    else if (this.pos[i].row !== this._row) { this._row = this.pos[i].row; const r = this.gs[i].getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 130) this.gs[i].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    else if (this.pos[i].row !== this._row) { this._row = this.pos[i].row; const r = this.gs[i].getBoundingClientRect(), win = this.host.closest('.notewin'); if (win) this.reveal(i); else if (r.top < 90 || r.bottom > innerHeight - 130) this.gs[i].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
+  /** Высота одной строки на экране. */
+  rowPx() { return this.svg.getBoundingClientRect().height / (1 + Math.max(...this.pos.map(p => p?.row || 0))); }
+  /** Показать строку ноты i в окне с нотами, не двигая страницу. */
+  reveal(i) { const win = this.host.closest('.notewin'), g = this.gs[i]; if (!win || !g || win.scrollHeight < win.clientHeight + 4) return; const m = win.getBoundingClientRect(), s = this.svg.getBoundingClientRect(), k = s.height / this.svg.viewBox.baseVal.height; win.scrollTo({ top: Math.max(0, s.top - m.top + win.scrollTop + (this.pos[i].markY - 19) * k - 4), behavior: 'smooth' }); }
   mark(i, kind) {
     this.marks[i] = kind; const g = this.gs[i]; if (!g) return;
     g.classList.remove('m-ok', 'm-high', 'm-low', 'm-miss', 'm-dur');

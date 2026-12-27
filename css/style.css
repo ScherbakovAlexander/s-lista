@@ -76,7 +76,11 @@ body.lesson main { padding: 12px 20px; }
 .fb:empty { visibility: hidden; } .fb p { margin: 0; } .fb.ok { background: var(--hit-bg); color: #06435f; } .fb.off { background: var(--off-bg); color: #6d3903; } .fb.info { background: #dedad9; }
 .fb .ic { font-size: 1.7rem; line-height: 1; font-weight: 700; flex: none; width: 1.6rem; text-align: center; }
 .acts { display: flex; flex-wrap: wrap; gap: 12px; position: sticky; bottom: 0; padding: 10px 0 12px; background: var(--wall); z-index: 2; }
-.songtop { position: sticky; top: 0; z-index: 2; background: var(--wall); padding: 6px 0; min-height: 58px; display: grid; align-items: center; } .songtop .say:empty { display: none; } .songtop .fb:empty { display: none; }
+.mid .notewin { overflow-y: auto; flex: none; box-sizing: border-box; padding: 4px 18px; scrollbar-gutter: stable; }
+.songmode .ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; } .songmode .ask p { margin: 0; } .songmode .top:has(.parts:empty) { position: absolute; right: 0; top: 0; } .songmode .stage { position: relative; } .songmode .top:has(.parts:empty) + .ask { padding-right: 7rem; min-height: 48px; align-content: center; } .songmode .stage, .songmode .mid { gap: 8px; }
+.mid .roll { padding: 8px 14px; position: relative; } .rollwin { overflow-x: auto; } .rollwin canvas { display: block; height: 170px; }
+.legend { display: flex; gap: 4px 22px; white-space: nowrap; line-height: 1.3; font-size: .85rem; color: var(--soft); } .legend i { display: inline-block; width: 26px; height: 12px; border-radius: 5px; background: var(--hit); margin-right: 8px; } .legend .mine i { height: 5px; vertical-align: 3px; } .legend .need { background: #efdfe2 !important; border: 1.5px solid var(--velvet); } .deaf .mine { display: none; }
+.songtop { position: sticky; top: 0; z-index: 2; background: var(--wall); padding: 4px 0; min-height: 56px; display: grid; align-items: center; } .songtop .fb { min-height: 48px; padding: 6px 16px; } .songtop .say:empty { display: none; } .songtop .fb:empty { display: none; }
 .acts:empty { display: none; }
 .acts button { flex: 1 1 auto; min-height: 66px; } .acts .go { flex-grow: 2; } .acts .quiet { flex: 0 1 auto; }
 .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px; }
@@ -116,7 +120,8 @@ dialog { border: 0; border-radius: 12px; padding: 26px 28px; max-width: 620px; w
   h1 { font-size: 1.6rem; } .head { margin-bottom: 12px; } .head button:not(.brand) { padding: 6px 8px; } .brand { width: 100%; text-align: left; }
   .home .sheet { padding: 18px 16px; } .home .go { width: 100%; padding: 16px; } .ask h2 { font-size: 1.25rem; } .ask p { font-size: 1rem; }
   .parts div span { display: none; } .stage { gap: 8px; } .mid .sheet { padding: 8px; } .opts { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; } .opts button { min-height: 60px; font-size: 1.1rem; padding: 8px; }
+  .legend { gap: 12px; font-size: .75rem; } .legend i { margin-right: 5px; } .songmode .ask p { display: none; } .mid .notewin { padding: 4px 8px; }
   .acts { gap: 8px; } .acts:empty { display: none; }
-.acts button { min-height: 58px; padding: 8px 10px; flex: 1 1 38%; } .home .row { grid-template-columns: 1fr; } .scope canvas { height: 120px; } .beats { gap: 12px; }
+.acts button { min-height: 58px; padding: 8px 10px; flex: 1 1 38%; } .songmode .acts { gap: 6px; padding: 6px 0 8px; } .songmode .acts button { min-height: 50px; padding: 4px 6px; font-size: .85rem; line-height: 1.15; flex: 1 1 29%; } .songmode .fb { font-size: .95rem; line-height: 1.25; gap: 8px; } .songmode .say { font-size: 1.1rem; } .home .row { grid-template-columns: 1fr; } .scope canvas { height: 120px; } .beats { gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
