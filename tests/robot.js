@@ -31,8 +31,9 @@ window.autopilot = async (stop) => {
     if(x.k==='seq'&&!btn('Дальше')){ const i=[...document.querySelectorAll('.staff .n')].findIndex(g=>g.classList.contains('on')); if(i>=0) [...document.querySelectorAll('[data-opt]')].find(b=>b.innerText===name(x.c.notes[i].id))?.click(); continue; }
     if(x.k==='dir'&&!btn('Дальше')){ click({'-1':'Вниз',0:'Возвращается',1:'Вверх'}[x.c.ans]); continue; }
     if((x.k==='match'||x.k==='rlisten')&&!btn('Дальше')){ await W8(600); document.querySelectorAll('[data-opt]')[x.c.options.indexOf(x.c.notes)]?.click(); continue; }
-    if(x.k==='tap'&&!btn('Дальше')&&btn('Простучать')&&!audio.sounding){ btn('Простучать').click(); await W8(60); const s=audio.seq; let t=0; for(const n of x.c.notes){ if(!n.rest){ const at=s.start+t*s.beat+.05+Math.random()*.06; while(audio.now()<at) await W8(5); dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true})); } t+=n.d; } await W8(800); continue; }
+    if(x.k==='tap'&&!btn('Дальше')&&document.querySelector('.pad')?.innerText==='Приготовьтесь'&&audio.seq){ const s=audio.seq; let t=0; for(const n of x.c.notes){ if(!n.rest){ const at=s.start+t*s.beat+.05+Math.random()*.06; while(audio.now()<at) await W8(5); dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true})); } t+=n.d; } await W8(800); continue; }
     if(x.k==='tap'&&!btn('Дальше')) continue;
+    if(x.k==='song'&&say.startsWith('Приготовьтесь')&&!singing&&audio.seq){ singing=true; const s=audio.seq, sh=bot.lastShift??x.c.shift??0; let t=0; for(const n of x.c.song.all){ while(audio.seq===s&&audio.now()<s.start+t*s.beat+.1) await W8(10); n.rest?bot.hush():bot.sing(n.midi+sh); t+=n.d; } while(audio.seq===s) await W8(20); bot.hush(); singing=false; continue; }
     if(x.k==='song'){ const g=document.querySelector('.acts .go'); if(g&&!bot.cur) {g.click(); await W8(500);} continue; }
     if(x.k==='voice'||bot.cur&&!bot.cur.done&&['sight','leap'].includes(x.k)) { continue; }
     if(x.k==='hum'){ bot.sing(54); await W8(900); if(/проснулся/.test(say)){bot.hush(); btn('Дальше')?.click(); await W8(400);} continue; }

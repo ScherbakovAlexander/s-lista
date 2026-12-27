@@ -162,7 +162,7 @@ export class Staff {
   cursor(i) {
     this.cur = i; this.gs.forEach((g, k) => g.classList.toggle('on', k === i));
     if (i == null) this.voice(null);
-    else if (this.pos[i].row !== this._row) { this._row = this.pos[i].row; if (this.svg.clientHeight > this.host.parentElement.clientHeight) this.gs[i].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    else if (this.pos[i].row !== this._row) { this._row = this.pos[i].row; const r = this.gs[i].getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 130) this.gs[i].scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
   mark(i, kind) {
     this.marks[i] = kind; const g = this.gs[i]; if (!g) return;
@@ -173,13 +173,10 @@ export class Staff {
     this.over.insertAdjacentHTML('beforeend', `<text class="mk m-${kind}" data-m="${i}" x="${this.pos[i].x}" y="${this.pos[i].markY}">${MARK[kind]}</text>`);
   }
   clear() { Object.keys(this.marks).forEach(i => this.mark(+i, null)); this.marks = {}; this.cursor(null); }
-  /** Голос на стане рядом с нотой i: d — отклонение в полутонах. */
+  /** Куда вести голос на ноте i: стрелка над станом, чтобы не закрывать ноты. d — отклонение в полутонах; попал — рамка синеет. */
   voice(i, d = 0, ok = false) {
-    let v = this.over.querySelector('.voice');
-    if (i == null) { v?.remove(); return; }
-    if (!v) { this.over.insertAdjacentHTML('beforeend', '<g class="voice"><path d="M8.5 0L21 -6V6Z"/></g>'); v = this.over.querySelector('.voice'); }
-    const p = this.pos[i], y = Math.max(p.y0 - 14, Math.min(p.y0 + 58, p.y - d * 2.92));
-    v.setAttribute('transform', `translate(${p.x} ${f(y)})`); v.classList.toggle('ok', ok);
+    this.over.querySelector('.voice')?.remove(); this.gs.forEach((g, k) => g.classList.toggle('sung', ok && k === i));
+    if (i != null && !ok) this.over.insertAdjacentHTML('beforeend', `<text class="mk m-${d > 0 ? 'high' : 'low'} voice" x="${this.pos[i].x}" y="${this.pos[i].markY}">${MARK[d > 0 ? 'high' : 'low']}</text>`);
   }
   destroy() { this.ro.disconnect(); }
 }

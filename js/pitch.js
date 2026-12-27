@@ -156,6 +156,24 @@ export function judge(targets, beats, segs, { tol = 55 } = {}) {
   return { notes, hits, offset: comp, dur, unit, extra: segs.length - new Set(notes.map(n => n.seg).filter(s => s != null)).size };
 }
 
+/**
+ * Пение в темпе: каждая нота сверяется со своим отрезком времени. starts и lens — секунды, frames — [{ t, midi }].
+ * Небольшое опоздание всего голоса (lag) и другой строй (offset) не считаются ошибками нот.
+ */
+export function judgeTimed(targets, starts, lens, frames, { tol = 55 } = {}) {
+  const fr = frames.filter(f => f.midi != null), n = targets.length; if (fr.length < 5) return { empty: true, notes: targets.map(() => ({ hit: false, missed: true })), hits: 0, offset: 0, lag: 0 };
+  let best = null;
+  for (let lag = 0; lag <= .5; lag += .08) {
+    const ds = targets.map((m, i) => { const a = starts[i] + lag + Math.min(.18, lens[i] * .25), b = starts[i] + lag + lens[i] - .03, v = fr.filter(f => f.t >= a && f.t <= b).map(f => diff(f.midi, m)); return v.length < 4 ? null : med(v); });
+    const heard = ds.filter(d => d != null), mid = heard.length ? med(heard) : 0;
+    for (const off of [0, mid]) {
+      const hits = ds.filter(d => d != null && Math.abs(d - off) * 100 <= tol).length; if (off && (Math.abs(off) < .4 || hits < Math.max(2, n * .75))) continue;
+      const sc = hits + heard.length * .01 - lag * .1 - (off ? .5 : 0); if (!best || sc > best.sc + 1e-9) best = { sc, ds, off, lag, hits };
+    }
+  }
+  return { notes: best.ds.map(d => d == null ? { hit: false, missed: true } : { hit: Math.abs(d - best.off) * 100 <= tol, d: d - best.off }), hits: best.hits, offset: best.off, lag: best.lag };
+}
+
 /** Простукивание ритма. on — начала нот в долях, taps — секунды, beat — длина доли. Общая задержка и небольшой сдвиг темпа не важны. */
 export function judgeTaps(on, taps, beat, tol = .3) {
   const n = on.length;

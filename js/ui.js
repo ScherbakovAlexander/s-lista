@@ -55,7 +55,7 @@ export class Stage {
 
   /** Блок «голос»: линия высоты и подпись. */
   scope(text = '') {
-    const box = el(`<div class="scope"><canvas></canvas></div>`), say = el(`<div class="say" role="status">${text}</div>`); this.mid.append(box, say);
+    const box = el(`<div class="scope"><canvas></canvas></div>`), say = el(`<div class="say" role="status">${text}</div>`); this.mid.append(say, box);
     return this.sc = new Scope($('canvas', box), say);
   }
   /** Слушать, пока голос не продержится на ноте. onDone вызывается один раз. */

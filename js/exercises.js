@@ -2,7 +2,7 @@
 import { audio } from './audio.js';
 import { mic } from './mic.js';
 import { Staff } from './notation.js';
-import { segment, judge, judgeTaps, med } from './pitch.js';
+import { segment, judge, judgeTaps, judgeTimed, med, diff } from './pitch.js';
 import { name, fullName, cap, place, parse, note, onsets, sung, midi, plural } from './music.js';
 import { el, $, sleep, esc } from './ui.js';
 import { tonicOf } from './engine.js';
@@ -80,9 +80,9 @@ async function voice(ui, E, c) {
 }
 
 /** Ведём по нотам: курсор ждёт, пока текущая нота прозвучит верно. */
-function follow(ui, E, st, notes, shift, { playEach = false, sc, from = 0 } = {}) {
-  const idx = notes.map((n, i) => i).filter(i => !notes[i].rest); let k = from, hints = 0, skipped = 0, h, hinted = false; const first = [];
-  const line = el('<div class="say" role="status">Слушаю вас</div>'); ui.mid.append(line); sc ||= { aim() {}, push() {}, text(t, k = '') { line.textContent = t; line.className = 'say ' + k; } };
+function follow(ui, E, st, notes, shift, { playEach = false, sc, from = 0, only = null, extra = [] } = {}) {
+  const idx = only || notes.map((n, i) => i).filter(i => !notes[i].rest); let k = from, hints = 0, skipped = 0, h, hinted = false; const first = [];
+  const line = el('<div class="say" role="status">Слушаю вас</div>'); if (!sc) ui.mid.append(line); sc ||= { aim() {}, push() {}, text(t, k = '') { line.textContent = t; line.className = 'say ' + k; } };
   return new Promise(res => {
     const cur = () => notes[idx[k]];
     const listenNow = () => {
@@ -95,7 +95,7 @@ function follow(ui, E, st, notes, shift, { playEach = false, sc, from = 0 } = {}
     const step = () => { if (++k >= idx.length) { st.cursor(null); setTimeout(() => ui.done({ score: Math.max(0, 1 - (skipped + first.filter(Boolean).length * .35) / idx.length), hints, skipped, first }), 500); } else { playEach && audio.one(cur().midi + shift, 1.1); listenNow(); } };
     const hint = () => { hints++; audio.one(cur().midi + shift, 1.2); };
     if (playEach) audio.one(cur().midi + shift, 1.1); listenNow();
-    ui.choose([again(playEach ? 'Послушать ноту ещё раз' : 'Подсказать ноту', () => playEach ? audio.one(cur().midi + shift, 1.2) : hint()), { label: 'Пропустить ноту', do: () => { st.mark(idx[k], 'miss'); skipped++; step(); }, quiet: 1 }]).then(r => { h?.stop(); line.remove(); res(r); });
+    ui.choose([again(playEach ? 'Послушать ноту ещё раз' : 'Подсказать ноту', () => playEach ? audio.one(cur().midi + shift, 1.2) : hint()), { label: 'Пропустить ноту', do: () => { st.mark(idx[k], 'miss'); skipped++; step(); }, quiet: 1 }, ...extra]).then(r => { h?.stop(); line.remove(); res(r); });
   });
 }
 /** Ученик поёт фразу целиком, разбор — в конце. */
@@ -164,11 +164,11 @@ async function card(ui, E, c, it) {
 }
 async function intro(ui, E, c) {
   if (!c) return null; const id = c.id, sh = E.shiftFor([note(id)]), n = note(id, 4);
-  ui.begin(`Новая нота — ${name(id)}`, `Она стоит ${place(id)}.`); const st = staff(ui, [n], { free: true, labels: true, scale: 1.15 });
+  ui.begin(`Новая нота — ${name(id)}`, `Она стоит ${place(id)}.`); const st = staff(ui, [n], { free: true, labels: true, room: true });
   const play = () => { st.cursor(0); return audio.one(n.midi + sh, 2).then(() => st.cursor(null)); };
   await sleep(300); if (ui.dead) return null; play();
   if (voiceOn()) {
-    const sc = ui.scope('Послушайте и спойте её'); ui.hold(n.midi + sh, { tol: E.tol + 5, sc, onState: r => r.d != null && st.voice(0, r.d, r.state === 'ok'), onDone: () => { st.voice(null); st.mark(0, 'ok'); ui.fb('ok', `Это ${name(id)}. Вы её спели.`); } });
+    const sc = ui.scope('Послушайте и спойте её'); ui.hold(n.midi + sh, { tol: E.tol + 5, sc, onDone: () => { st.mark(0, 'ok'); ui.fb('ok', `Это ${name(id)}. Вы её спели.`); } });
   } else ui.fb('info', `Послушайте и пропойте вслух: «${name(id)}».`);
   await ui.next('Дальше', [again('Послушать ещё раз', play)]);
   E.introduce(id);
@@ -186,7 +186,7 @@ function crib(ui, E, close) {
 }
 async function nameNote(ui, E, c, it) {
   const id = c.id, sh = E.shiftFor([note(id)]); let hints = 0, wrong = null, tries = 0;
-  ui.begin('Какая это нота?'); const st = staff(ui, [note(id, 4)], { free: true, scale: 1.15 });
+  ui.begin('Какая это нота?'); const st = staff(ui, [note(id, 4)], { free: true, room: true });
   const items = c.options.map(o => ({ label: name(o), o })), good = items.find(i => i.o === id);
   const pr = ui.choose([{ label: 'Подсказка', do: () => { hints++; crib(ui, E); } }]);
   options(ui, items, x => { if (x !== good) { tries++; wrong ||= x; } ui.done(x); });
@@ -201,14 +201,14 @@ async function nameNote(ui, E, c, it) {
   const sing = ok && voiceOn() && (E.s.sessions < 3 || Math.random() < .4);
   if (sing) {
     ui.ask(`Верно, ${name(id)}. Теперь спойте её`, 'Или нажмите «Дальше».'); ui.mid.querySelector('.opts').remove(); const sc = ui.scope('Слушаю вас');
-    ui.hold(midi(id) + sh, { tol: E.tol, sc, onState: r => r.d != null ? st.voice(0, r.d, r.state === 'ok') : st.voice(null), onDone: () => { st.voice(null); st.mark(0, 'ok'); sc.text('✓ Совпадает', 'ok'); E.markSkill('pitch', 1); } });
+    ui.hold(midi(id) + sh, { tol: E.tol, sc, onDone: () => { st.mark(0, 'ok'); sc.text('✓ Совпадает', 'ok'); E.markSkill('pitch', 1); } });
   }
   await ui.next('Дальше', [again('Послушать', () => audio.one(midi(id) + sh, 1.5))]); return ok ? 1 - hints * .2 : 0;
 }
 async function find(ui, E, c, it) {
   const id = c.id, notes = c.options.map(o => note(o, 4)), k = c.options.indexOf(id); let hints = 0;
   ui.begin(`Найдите ноту ${name(id)}`, 'Нажмите на неё или на кнопку с её номером.');
-  const st = staff(ui, notes, { free: true, hit: true, gap: 1.5 }); const items = notes.map((_, i) => ({ label: String(i + 1), i }));
+  const st = staff(ui, notes, { free: true, hit: true, room: true, gap: 1.5 }); const items = notes.map((_, i) => ({ label: String(i + 1), i }));
   const pr = ui.choose([{ label: 'Подсказка', do: () => { hints++; crib(ui, E); } }]);
   const bind = () => st.gs.forEach((g, i) => { g.onclick = () => ui.done(items[i]); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ui.done(items[i]); } }; }); bind(); st.onDraw = bind;
   options(ui, items, x => ui.done(x));
@@ -266,45 +266,82 @@ async function rlisten(ui, E, c) {
   ui.fb(ok ? 'ok' : 'off', ok ? 'Верно.' : `Прозвучал ритм ${items.indexOf(good) + 1}. Проследите за ним по нотам.`); if (!ok) show(); else audio.stop();
   await ui.next('Дальше', [again('Послушать с показом', show)]); return ok ? 1 : 0;
 }
-/** Одна нота — одна полоска, длина полоски — длительность. Внутри номера счёта. */
+/** Одна нота — одна полоска, длина полоски — длительность. Внутри номера счёта. Слева разгон: такт до первой ноты, по нему уже идёт линия времени. */
 function lanes(notes, meter) {
-  let t = 0; const box = el(`<div class="lanes" aria-hidden="true">${notes.map(n => { let h = ''; for (let b = Math.ceil(t - 1e-6); b < t + n.d - 1e-6; b++) h += `<b data-b="${b}">${b % meter + 1}</b>`; t += n.d; return `<span class="${n.rest ? 'rest' : ''}" style="flex:${n.d} 1 0">${h}</span>`; }).join('')}</div>`); box.style.maxWidth = Math.round(t * 110) + 'px';
-  box.beat = k => box.querySelectorAll('b').forEach(x => x.classList.toggle('on', +x.dataset.b === k)); box.note = i => [...box.children].forEach((x, k) => x.classList.toggle('on', k === i)); box.off = () => { box.beat(-1); box.note(-1); }; return box;
+  const parts = [{ lead: true, d: meter }, ...notes]; let t = -meter; const from = [];
+  const box = el(`<div class="lanes" aria-hidden="true">${parts.map(n => { let h = ''; from.push(t); for (let b = Math.ceil(t - 1e-6); b < t + n.d - 1e-6; b++) h += `<b data-b="${b}">${(b + meter) % meter + 1}</b>`; t += n.d; return `<span class="${n.lead ? 'lead' : n.rest ? 'rest' : ''}" style="flex:${n.d} 1 0">${h}</span>`; }).join('')}<i hidden></i></div>`);
+  box.style.maxWidth = Math.round((t + meter) * 100) + 'px'; const sp = [...box.querySelectorAll('span')], head = box.querySelector('i');
+  box.beat = k => box.querySelectorAll('b').forEach(x => x.classList.toggle('on', +x.dataset.b === k)); box.note = i => sp.forEach((x, k) => x.classList.toggle('on', k === i + 1)); box.off = () => { box.beat(NaN); box.note(-9); head.hidden = true; };
+  /** Вести линию времени, пока звучит seq. */
+  box.run = seq => {
+    const step = () => {
+      if (audio.seq !== seq || !box.isConnected) return; const x = (audio.now() - audio.lag() - seq.start) / seq.beat; let k = from.findLastIndex(f => f <= x); if (k < 0) k = 0;
+      const p = Math.max(0, Math.min(1, (x - from[k]) / parts[k].d)), next = sp[k + 1] ? sp[k + 1].offsetLeft : sp[k].offsetLeft + sp[k].offsetWidth;
+      head.style.transform = `translateX(${sp[k].offsetLeft + p * (next - sp[k].offsetLeft)}px)`; head.hidden = false; requestAnimationFrame(step);
+    }; step();
+  }; return box;
 }
 async function tap(ui, E, c, it) {
   let bpm = c.bpm, tries = 0, res = null; const on = []; let t = 0; c.notes.forEach((n, i) => { if (!n.rest) on.push([t, i]); t += n.d; });
-  ui.begin('Послушайте ритм и простучите его', `Здесь ${on.length} ${plural(on.length, 'нота', 'ноты', 'нот')} — ${on.length} ${plural(on.length, 'удар', 'удара', 'ударов')}.${c.notes.some(n => n.d > 1 && !n.rest) ? ' На длинной полоске ударьте один раз и подождите.' : ''}`);
-  const st = staff(ui, c.notes, { line: true, time: [c.meter, 4], room: true }), row = lanes(c.notes, c.meter), pad = el('<button class="pad" disabled>Слушайте</button>'), IDLE = 'Пробел или «Простучать» — начать'; let hearing = false, lastKey = 0; ui.mid.append(row, pad);
-  const listen = async () => { const my = hearing = {}; ui.fb(); st.clear(); pad.textContent = 'Слушайте'; const f = await audio.play(c.notes, { shift: E.shift, bpm, count: 1, meter: c.meter, onBeat: (b, k) => { pad.textContent = b < 0 ? `Отсчёт: ${k + 1}` : 'Слушайте'; row.beat(b); }, onNote: i => { st.cursor(i); row.note(i); } }); if (hearing === my) { hearing = false; st.cursor(null); row.off(); pad.textContent = res?.ok ? 'Ритм простучан' : IDLE; } return f; };
-  // Пробел вне записи: запоздалый удар не должен ни стирать результат, ни запускать ритм заново
-  const idle = e => {
-    if (e.key !== ' ' && e.key !== 'Enter') return false; const quiet = performance.now() - lastKey > 1500; lastKey = performance.now(); if (!quiet) return true;
-    if (e.key === 'Enter' || e.target.closest?.('button')) return false; if (!hearing && !res?.ok) ui.done('tap'); return true;
-  }; ui.onKey = idle;
-  const record = () => new Promise(done => {
-    const taps = []; let closed = false; hearing = false; ui.fb('info', 'Дождитесь конца отсчёта и вступайте.'); st.clear(); row.off(); pad.disabled = false; ui.actEl.innerHTML = '';
-    const hit = e => { e?.preventDefault?.(); if (closed) return; const s = audio.seq; const tm = audio.now() - audio.lag(); if (s && tm < s.start - s.beat * .6) return; taps.push(tm); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 110); };
-    pad.onpointerdown = hit; ui.onKey = e => { if (e.key === ' ' || e.key === 'Enter') { lastKey = performance.now(); hit(e); return true; } };
-    audio.play(c.notes, { silent: true, bpm, count: 1, ticks: E.s.set.tick, meter: c.meter, tail: 60 / bpm * .6, onBeat: (b, k) => { row.beat(b); pad.textContent = b < 0 ? `Отсчёт: ${k + 1}` : 'Стучите здесь или пробелом'; if (b === 0) ui.fb('info', 'Стучите.'); } }).then(async () => { while (taps.length && audio.now() - taps.at(-1) < Math.max(.9, 96 / bpm) && taps.length < on.length) await sleep(100); closed = true; pad.disabled = true; pad.onpointerdown = null; ui.onKey = idle; row.off(); if (!ui.dead) done(judgeTaps(on.map(x => x[0]), taps, 60 / bpm, .34 - E.s.skills.rtap.lv * .1)); });
-  });
-  await sleep(300); if (ui.dead) return null; ui.choose([]); await listen(); if (ui.dead) return null;
+  const count = `Здесь ${on.length} ${plural(on.length, 'нота', 'ноты', 'нот')} — ${on.length} ${plural(on.length, 'удар', 'удара', 'ударов')}.${c.notes.some(n => n.d > 1 && !n.rest) ? ' На длинной полоске ударьте один раз и подождите.' : ''}`;
+  ui.begin('Послушайте ритм', `${count} Можно стучать вместе с примером.`);
+  const st = staff(ui, c.notes, { line: true, time: [c.meter, 4], room: true }), row = lanes(c.notes, c.meter), pad = el('<button class="pad">Сейчас будет пример</button>'); ui.mid.append(row, pad);
+  let hit = null, first = null, last = 0, turnNo = 0; const now = () => audio.now() - audio.lag();
+  // Стучать можно всегда. Вне записи удар сам начинает попытку; запоздалые удары и удары после успеха ничего не стирают.
+  const press = () => {
+    pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 110); const quiet = performance.now() - last > 1500; last = performance.now();
+    if (hit) hit(now()); else if (quiet && !res?.ok) { first = now(); ui.done('tap'); }
+  };
+  pad.onpointerdown = e => { e.preventDefault(); if (!pad.disabled) press(); };
+  ui.onKey = e => { if (e.key !== ' ' && !(e.key === 'Enter' && hit)) return false; if (!hit && e.target !== pad && e.target.closest?.('button')) return false; press(); return true; };
+  const check = taps => judgeTaps(on.map(x => x[0]), taps, 60 / bpm, .34 - E.s.skills.rtap.lv * .1);
+  /** Один проход: разгон и ритм. sound — пример, by — момент удара, которым ученик начал сам, без разгона. */
+  const pass = async ({ sound = false, by = null, judged = true } = {}) => {
+    const my = ++turnNo, taps = by == null ? [] : [by]; hit = judged ? x => taps.push(x) : null; st.clear(); row.off(); pad.disabled = !judged;
+    const p = audio.play(c.notes, { shift: E.shift, silent: !sound, bpm, count: by == null ? 1 : 0, meter: c.meter, ticks: !sound && by == null && E.s.set.tick, tail: 60 / bpm * .6, onNote: i => { row.note(i); if (sound) st.cursor(i); },
+      onBeat: b => { row.beat(b); pad.textContent = b < 0 ? (sound ? 'Сейчас будет пример' : 'Приготовьтесь') : !sound ? 'Стучите здесь или пробелом' : judged ? 'Слушайте или стучите вместе' : 'Слушайте'; } });
+    const seq = audio.seq; if (seq) row.run(seq); await p; if (my !== turnNo) return null; // уже идёт другой проход
+    if (!sound) while (!ui.dead && taps.length && now() - taps.at(-1) < Math.max(.9, 96 / bpm) && taps.length < on.length) await sleep(60);
+    hit = null; if (taps.length) last = Math.max(last, performance.now() - 600); st.cursor(null); row.off(); if (ui.dead || !judged) return null;
+    const own = check(taps.filter(x => !seq || x >= seq.start - seq.beat * .6)); if (own.ok) return own; const all = check(taps); return all.ok ? all : own; // начал раньше линии — не ошибка
+  };
+  const turn = () => { ui.ask('Теперь простучите сами', count); ui.fb(); return pass(); };
+  const round = async () => { ui.actEl.innerHTML = ''; ui.fb(); ui.ask('Послушайте ритм', `${count} Можно стучать вместе с примером.`); const r = await pass({ sound: true }); return ui.dead || r.ok ? r : turn(); };
+  await sleep(300); if (ui.dead) return null; let v = 'round';
   for (;;) {
-    const v = await ui.choose([again('Послушать ещё раз', listen), { label: 'Медленнее', do: () => { bpm = Math.max(40, bpm - 8); ui.fb('info', 'Темп стал медленнее.'); listen(); } }, res && { label: 'Дальше', v: 'next', go: res.ok }, { label: res ? 'Простучать ещё раз' : 'Простучать', v: 'tap', go: !res?.ok }]);
-    if (v === 'next') break;
-    audio.stop(); tries++; res = await record(); if (ui.dead) return null; pad.textContent = res.ok ? 'Ритм простучан' : IDLE;
-    if (res.count) ui.fb('off', !res.got ? 'Ударов не слышно. Нажимайте на большую кнопку или пробел.' : `Ударов ${res.count > 0 ? 'больше' : 'меньше'}, чем нот: ${res.got} вместо ${on.length}. ${tries > 1 ? 'Попробуем медленнее.' : ''}`);
+    audio.stop(); if (v === 'slow') bpm = Math.max(40, bpm - 8); ui.actEl.innerHTML = '';
+    if (v === 'tap' && first != null) { const by = first; first = null; ui.fb(); res = await pass({ by }); } else res = await (v === 'tap' ? turn() : round());
+    if (ui.dead) return null; if (res.got !== 0) tries++; ui.ask(res.ok ? 'Ритм получился' : 'Попробуйте ещё раз', count); pad.disabled = res.ok; pad.textContent = res.ok ? 'Ритм простучан' : 'Стучите — начнём с вашего удара';
+    if (res.count) ui.fb('off', !res.got ? 'Ударов не было. Попробуйте прямо сейчас.' : `Ударов ${res.count > 0 ? 'больше' : 'меньше'}, чем нот: ${res.got} вместо ${on.length}. ${tries > 1 ? 'Попробуем медленнее.' : ''}`);
     else {
       on.forEach(([, i], k) => st.mark(i, res.ok || res.notes[k] ? 'ok' : 'dur'));
       if (res.ok) ui.fb('ok', res.ratio < .82 ? 'Рисунок верный. Вы шли чуть быстрее метронома.' : res.ratio > 1.2 ? 'Рисунок верный. Вы шли чуть медленнее метронома.' : 'Ритм совпал.');
       else { const b = res.bad; st.mark(on[b.i][1], 'dur'); ui.fb('off', `${cap(th(b.i, on.length))} нота должна быть ${b.short ? 'дольше' : 'короче'}. ${tries > 1 ? 'Попробуем медленнее.' : 'Послушайте ещё раз.'}`); }
     }
     if (!res.ok && tries > 1) bpm = Math.max(40, Math.round(bpm * .88));
+    const replay = async () => { const r = res; ui.fb(); await pass({ sound: true, judged: false }); if (!ui.dead && res === r && !hit) pad.textContent = 'Ритм простучан'; };
+    v = await ui.choose([res.ok ? again('Послушать ещё раз', replay) : { label: 'Послушать ещё раз', v: 'round' }, { label: 'Медленнее', v: 'slow' }, { label: 'Дальше', v: 'next', go: res.ok }, { label: res.ok ? 'Простучать ещё раз' : 'Простучать', v: 'tap', go: !res.ok }]);
+    if (v === 'next') break;
   }
-  E.markRhythm('rtap', res.ok, c.tier, tries); if (!res.ok && !it.easy) E.again({ ...it, easy: 1 }, 2); return res.ok ? Math.max(.6, 1 - (tries - 1) * .15) : .3;
+  tries = Math.max(1, tries); E.markRhythm('rtap', res.ok, c.tier, tries); if (!res.ok && !it.easy) E.again({ ...it, easy: 1 }, 2); return res.ok ? Math.max(.6, 1 - (tries - 1) * .15) : .3;
 }
 
 // ——— Пение ———
 const HELP = [null, ['Слушаю и повторяю', 'Рояль играет ноту, вы повторяете её голосом.'], ['Пою вместе', 'Сначала спойте вместе с роялем, потом — сами по нотам.'], ['Пою с подсказками', 'Рояль даёт первую ноту. Дальше ведите голос по нотам сами.'], ['Пою самостоятельно', 'Рояль даст настройку и первую ноту. Спойте всю мелодию, не спеша.']];
+/** Пение вместе с роялем. Слушаем голос и отмечаем каждую ноту; с колонками (настройка) рояль попадает в микрофон, поэтому не слушаем. → { done, ok, n } | null */
+async function along(ui, E, st, notes, shift, play) {
+  const live = voiceOn() && !E.s.set.speakers, got = {}; let cur = -1, since = 0, shown = 0; st.clear();
+  const close = () => { if (cur < 0) return; const v = got[cur] || [], d = v.length >= 5 ? med(v) : null; st.voice(null); st.mark(cur, d == null ? 'miss' : Math.abs(d) <= E.tol / 100 + .15 ? 'ok' : d > 0 ? 'high' : 'low'); got[cur] = d; cur = -1; };
+  const un = live ? ui.off(mic.sub(fr => {
+    if (cur < 0 || fr.midi == null || fr.t - since < .25) return; const d = diff(fr.midi, notes[cur].midi + shift), v = got[cur] ||= []; v.push(d);
+    if (v.length >= 5 && fr.t - shown > .15) { shown = fr.t; const m = med(v.slice(-9)); st.voice(cur, m, Math.abs(m) <= E.tol / 100 + .15); }
+  }, { over: true })) : null;
+  const done = await play({ count: 1, onNote: i => { if (live) close(); if (notes[i].rest) return; st.cursor(i); if (live) { cur = i; since = audio.now(); } } });
+  if (!live) return { done }; if (done) close(); un(); st.voice(null); if (ui.dead) return null;
+  const S = sung(notes).length; return { done, n: S, heard: Object.values(got).filter(d => typeof d === 'number').length, ok: Object.values(st.marks).filter(k => k === 'ok').length };
+}
+const ALONG_DEAF = 'Рояль звучит из колонок, поэтому голос сейчас не проверяется. Просто пойте.';
+const alongResult = r => !r.heard ? ['info', 'Голоса не было слышно. Попробуйте ещё раз или пойте дальше без рояля.'] : r.ok === r.n ? ['ok', 'Все ноты совпали с роялем.'] : ['info', `Совпало нот: ${r.ok} из ${r.n}. Стрелка над нотой показывает, куда вести голос.`];
 async function sight(ui, E, c) {
   const { notes, shift } = c, S = sung(notes), opts = { time: c.time, key: c.key, free: c.free, room: true, labels: labelsFor(E) }; let help = c.help, hints = 0, score = 0, bpm = E.s.set.bpm;
   ui.begin(HELP[help][0], HELP[help][1]); const st = staff(ui, notes, opts);
@@ -315,10 +352,15 @@ async function sight(ui, E, c) {
     score = await selfCheck(ui, () => play()); E.markSight(c.lv, help, score * .9, 0); return score;
   }
   if (help === 2) {
-    ui.ask(HELP[2][0], 'Послушайте отсчёт и пойте вместе с роялем, следя за рамкой. ' + (E.s.set.phones ? '' : 'Оценки сейчас нет — просто пойте.'));
-    const sing = () => play({ count: 1, bpm: bpm * .85 }); await sleep(400); ui.choose([]); await sing(); if (ui.dead) return null;
-    await ui.choose([again('Ещё раз вместе', sing), { label: 'Спеть без рояля', v: 1, go: 1 }]);
-    ui.ask('Теперь без рояля', 'Рамка ждёт, пока вы споёте ноту. Темп любой.');
+    await sleep(400);
+    for (;;) {
+      if (ui.dead) return null; const ph = !E.s.set.speakers; ui.choose([]);
+      ui.ask(HELP[2][0], 'После отсчёта пойте вместе с роялем, следя за рамкой.'); ui.fb('info', ph ? 'Сайт слушает вас и отмечает каждую ноту.' : ALONG_DEAF);
+      const r = await along(ui, E, st, notes, shift, o => play({ bpm: bpm * .85, ...o })); if (ui.dead) return null;
+      if (ph) ui.fb(...alongResult(r)); else ui.fb('info', 'Дальше споёте без рояля — там сайт слушает и показывает, попали ли вы в ноту.');
+      const v = await ui.choose([{ label: 'Ещё раз вместе', v: 'more', space: 1 }, { label: 'Спеть без рояля', v: 'alone', go: 1 }]); if (v === 'alone') break;
+    }
+    ui.fb(); st.clear(); ui.ask('Теперь без рояля', 'Сайт слушает. Рамка ждёт, пока вы споёте ноту. Темп любой.');
   }
   if (help < 4) {
     if (help > 1) { await sleep(200); ui.choose([]); st.cursor(0); await audio.one(S[0].midi + shift, 1.5); if (ui.dead) return null; }
@@ -351,33 +393,59 @@ async function leap(ui, E, c) {
 
 /** Мелодия из библиотеки: слушать, петь вместе, петь самостоятельно; темп, высота, фрагмент. */
 export async function songScreen(ui, E, c, it, { lesson = true } = {}) {
-  const s = c.song, st0 = E.songState(s.id), P = s.phrases.length; let part = -1, bpm = E.s.set.bpm + 6, tr = 0, labels = E.s.set.labels, score = null, step = st0.heard ? 1 : 0, st, dirty = false;
+  const s = c.song, st0 = E.songState(s.id), P = s.phrases.length; let part = -1, bpm = E.s.set.bpm + 6, tr = 0, labels = E.s.set.labels, score = null, step = st0.heard ? 1 : 0, st;
   const notes = () => part < 0 ? s.all : s.phrases[part], words = () => part < 0 ? s.allWords : s.words?.[part], shift = () => E.shiftFor(s.all) + tr;
   const canSing = E.songOpen(s); ui.begin(esc(s.title), esc(s.by));
-  const host = el('<div class="sheet"><div class="staffbox"></div></div>'), tools = el('<div class="tools"></div>'); ui.mid.append(host, tools); ui.mid.style.justifyContent = 'flex-start'; ui.off(() => { ui.mid.style.justifyContent = ''; });
-  const draw = () => { st?.destroy(); st = new Staff(host.firstElementChild, notes(), { time: s.time, key: s.key, pickup: s.pickup, lyrics: words(), labels, room: true }); }; ui.off(() => st.destroy());
+  const line = el('<div class="say" role="status"></div>'), host = el('<div class="sheet"><div class="staffbox"></div></div>'), tools = el('<div class="tools"></div>'); const songTop = el('<div class="songtop"></div>'); songTop.append(line, ui.fbEl); ui.mid.append(songTop, host, tools); ui.mid.style.justifyContent = 'flex-start'; // подсказка и разбор всегда на виду, даже если ноты прокручены
+  ui.off(() => { ui.mid.style.justifyContent = ''; ui.actEl.before(ui.fbEl); });
+  const say = (t = '', k = '') => { line.textContent = t; line.className = 'say ' + k; };
+  const draw = () => { bad = []; st?.destroy(); st = new Staff(host.firstElementChild, notes(), { time: s.time, key: s.key, pickup: s.pickup, lyrics: words(), labels, room: true }); }; ui.off(() => st.destroy());
+  // running — что сейчас идёт. Смена фразы, темпа или высоты на ходу начинает то же самое сначала, уже по-новому.
+  let running = null, bad = [];
   const row = () => {
-    tools.innerHTML = ''; const b = (l, f, on) => { const x = el(`<button class="${on ? 'on' : ''}"${on != null ? ` aria-pressed="${!!on}"` : ''}>${l}</button>`); x.onclick = () => { audio.stop(); f(); row(); }; tools.append(x); };
+    tools.innerHTML = ''; const b = (l, f, on, title) => { const x = el(`<button class="${on ? 'on' : ''}"${on != null ? ` aria-pressed="${!!on}"` : ''}${title ? ` title="${title}"` : ''}>${l}</button>`); x.onclick = e => { if (e.detail) x.blur(); const was = running; audio.stop(); ui.fb(); f(was); row(); if (was) ui.done(was === 'fix' ? 'stop' : 'redo'); }; tools.append(x); };
     if (P > 1) { b('Вся мелодия', () => { part = -1; draw(); }, part < 0); s.phrases.forEach((_, i) => b(`Фраза ${i + 1}`, () => { part = i; draw(); }, part === i)); }
-    b('Медленнее', () => { bpm = Math.max(40, bpm - 8); ui.fb('info', `Темп: ${bpm} ударов в минуту.`); }); b('Быстрее', () => { bpm = Math.min(120, bpm + 8); ui.fb('info', `Темп: ${bpm} ударов в минуту.`); });
-    b('Звучать ниже', () => { tr = Math.max(-12, tr - 1); ui.fb('info', 'Мелодия будет звучать на полтона ниже. Ноты в записи те же.'); audio.one(sung(notes())[0].midi + shift(), 1); }); b('Звучать выше', () => { tr = Math.min(12, tr + 1); ui.fb('info', 'Мелодия будет звучать на полтона выше. Ноты в записи те же.'); audio.one(sung(notes())[0].midi + shift(), 1); });
+    const tempo = d => was => { bpm = Math.max(40, Math.min(120, bpm + d)); if (!was) ui.fb('info', `Темп: ${bpm} ударов в минуту.`); }; b('Медленнее', tempo(-8)); b('Быстрее', tempo(8));
+    const pitch = d => was => { tr = Math.max(-12, Math.min(12, tr + d)); if (!was) { ui.fb('info', `Мелодия будет звучать на полтона ${d < 0 ? 'ниже' : 'выше'}. Ноты в записи те же.`); audio.one(sung(notes())[0].midi + shift(), 1); } }; b('Ниже', pitch(-1), null, 'Звучать на полтона ниже'); b('Выше', pitch(1), null, 'Звучать на полтона выше');
     b('Названия нот', () => { labels = !labels; draw(); }, labels);
   };
   draw(); row();
-  const play = async o => { const n = notes(); const f = await audio.play(n, { shift: shift(), bpm, meter: s.time[0], pickup: s.pickup || 0, onNote: i => !n[i].rest && st.cursor(i), ...o }); st.cursor(null); return f; };
+  const play = async o => { const n = notes(), my = st; const f = await audio.play(n, { shift: shift(), bpm, meter: s.time[0], pickup: s.pickup || 0, onNote: i => !n[i].rest && my.cursor(i), ...o }); my.cursor(null); return f; };
+  /** Спеть всё подряд в темпе. Рамка идёт сама, сайт только слушает; разбор — после. → результат | null, если прервали */
+  const alone = async tk => {
+    const n = notes(), S = sung(n), my = st, first = n.findIndex(x => !x.rest); my.cursor(first); say('Первая нота');
+    if (!await audio.one(S[0].midi + shift(), 1.4) || !tk.on) { my.cursor(null); return null; }
+    const fr = [], un = voiceOn() ? ui.off(mic.sub(f => fr.push(f))) : null, p = play({ silent: true, count: 1, ticks: !E.s.set.speakers, tail: .55, onBeat: (b, k) => say(b < 0 ? `Приготовьтесь: ${k + 1}` : 'Пойте за рамкой') }), { start, beat } = audio.seq; my.cursor(first);
+    const f = await p; un?.(); if (!f || !tk.on) return null; if (!un) return {};
+    const starts = []; let t = 0; n.forEach(x => { if (!x.rest) starts.push(start + t * beat); t += x.d; });
+    return judgeTimed(S.map(x => x.midi + shift()), starts, S.map(x => x.d * beat), fr, { tol: Math.max(50, E.tol) });
+  };
+  const fix = async () => {
+    const n = notes(); ui.fb('info', 'Рояль играет каждую неточную ноту. Повторите её — рамка перейдёт к следующей.');
+    return follow(ui, E, st, n, shift(), { playEach: true, only: bad, sc: { aim() {}, push() {}, text: say }, extra: [{ label: 'Закончить разбор', v: 'stop' }] });
+  };
+  let v = null;
   for (;;) {
-    const v = await ui.choose([{ label: 'Послушать', v: 'hear', go: step === 0, space: 1 }, { label: 'Петь вместе', v: 'along', go: step === 1 }, canSing && { label: 'Спеть без рояля', v: 'alone', go: step === 2 }, { label: lesson ? 'Дальше' : 'К списку', v: 'next', go: step > 2 || (!canSing && step > 1) }]);
-    if (v === 'next') break; ui.fb(); st.clear();
-    const stopBtn = () => ui.choose([{ label: 'Остановить', do: () => audio.stop() }]);
-    if (v === 'hear') { stopBtn(); if (await play()) { E.songMark(s.id, 'heard'); step = Math.max(step, 1); } }
-    else if (v === 'along') { ui.fb('info', E.s.set.phones ? 'Пойте вместе с роялем, следите за рамкой.' : 'Пойте вместе с роялем, следите за рамкой. В наушниках свой голос слышно лучше.'); stopBtn(); if (await play({ count: 1 })) { E.songMark(s.id, 'along'); step = Math.max(step, 2); ui.fb('info', canSing ? 'Попробуйте теперь без рояля. Можно по одной фразе.' : 'Самостоятельно споём, когда познакомимся с нотами: ' + E.songNeeds(s).map(name).join(', ') + '.'); } }
-    else {
-      const n = notes(), S = sung(n), guided = E.songState(s.id).alone < 1 || E.songState(s.id).best < .5; ui.choose([]);
-      ui.fb('info', guided ? 'Рояль даст первую ноту. Рамка ждёт вас на каждой ноте.' : 'Рояль даст первую ноту. Пойте всё подряд, разбор — в конце.'); if (guided) st.cursor(n.findIndex(x => !x.rest)); await audio.one(S[0].midi + shift(), 1.5); if (ui.dead) return null;
-      if (!voiceOn()) score = await selfCheck(ui, () => play());
-      else if (guided) { const r = await follow(ui, E, st, n, shift()); score = Math.max(0, r.score - r.hints / S.length); ui.fb('ok', r.hints ? `Спето до конца. Подсказок: ${r.hints}.` : 'Спето до конца без подсказок.'); }
-      else { const r = await perform(ui, E, st, n, shift()), [k, m] = sayResult(r, S.length, true); if (!r.empty) paint(st, n, r); score = r.hits / S.length; ui.fb(k, m); }
-      E.songMark(s.id, 'alone', part < 0 || P === 1 ? score : score * .75); step = 3;
+    v ||= await ui.choose([{ label: 'Послушать', v: 'hear', go: step === 0, space: 1 }, { label: 'Петь вместе', v: 'along', go: step === 1 }, canSing && { label: score == null ? 'Спеть без рояля' : 'Спеть ещё раз', v: 'alone', go: step === 2 }, bad.length > 0 && { label: 'Разобрать', v: 'fix' }, { label: lesson ? 'Дальше' : 'К списку', v: 'next', go: step > 2 || (!canSing && step > 1) }]);
+    if (v === 'next') break;
+    if (v === 'fix') { running = v; const r = await fix(); running = null; if (ui.dead) return null; audio.stop(); say(); st.cursor(null); if (r !== 'stop') { bad = []; step = 2; ui.fb('ok', 'Разобрали. Теперь спойте всё ещё раз подряд.'); } else ui.fb(); v = null; continue; }
+    ui.fb(); st.clear(); bad = []; st._row = null; running = v; const tk = { on: true }, ph = voiceOn() && !E.s.set.speakers;
+    const ctl = ui.choose([{ label: 'Начать сначала', v: 'redo', space: 1 }, { label: 'Остановить', v: 'stop' }]);
+    const job = v === 'hear' ? play() : v === 'along' ? along(ui, E, st, notes(), shift(), o => play({ onBeat: (b, k) => say(b < 0 ? `Приготовьтесь: ${k + 1}` : !voiceOn() || ph ? 'Пойте вместе с роялем' : 'Пойте. С колонками голос не проверяется'), ...o })) : alone(tk);
+    const r = await Promise.race([ctl.then(cmd => ({ cmd })), job.then(x => ({ x }))]); tk.on = false; if (r.cmd) { audio.stop(); await job; }
+    running = null; if (ui.dead) return null; say(); if (r.cmd) { st.clear(); if (r.cmd === 'stop') v = null; continue; }
+    const x = r.x, was = v; v = null;
+    if (was === 'hear' && x) { E.songMark(s.id, 'heard'); step = Math.max(step, 1); }
+    else if (was === 'along' && x?.done) { E.songMark(s.id, 'along'); step = Math.max(step, 2); ui.fb(ph ? alongResult(x)[0] : 'info', (ph ? alongResult(x)[1] + ' ' : '') + (canSing ? 'Попробуйте теперь без рояля. Можно по одной фразе.' : 'Самостоятельно споём, когда познакомимся с нотами: ' + E.songNeeds(s).map(name).join(', ') + '.')); }
+    else if (was === 'alone' && x) {
+      const n = notes(), len = sung(n).length; let sc;
+      if (!x.notes) sc = await selfCheck(ui, () => play());
+      else {
+        const [k, m] = sayResult(x, len); sc = x.hits / len; if (x.empty) { ui.fb(k, m); continue; }
+        paint(st, n, x); let q = 0; bad = n.map((y, i) => y.rest || x.notes[q++].hit ? -1 : i).filter(i => i >= 0);
+        ui.fb(k, (bad.length > 1 ? `Совпало ${x.hits} из ${len}. Стрелка ↑ — спеть выше, ↓ — ниже.` : m) + (x.lag >= .4 ? ' Вступайте чуть раньше, вместе с рамкой.' : '')); scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      score = Math.max(score ?? 0, sc); E.songMark(s.id, 'alone', part < 0 || P === 1 ? sc : sc * .75); step = sc >= .99 ? 3 : 2;
     }
     E.save();
   }

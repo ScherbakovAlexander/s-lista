@@ -57,7 +57,7 @@ export function fresh() {
     notes: {}, skills: Object.fromEntries(Object.keys(SKILLS).map(k => [k, skill()])),
     tier: 1, tierRun: [], sight: { lv: 1, help: 1, run: 0, miss: 0, days: [] }, cards: {}, songs: {}, confuse: {},
     recent: [], sessions: 0, days: [], last: null, session: null, lastSkill: null,
-    set: { text: 1, staff: 1, tol: 1, bpm: 66, tick: true, labels: false, phones: false },
+    set: { text: 1, staff: 1, tol: 1, bpm: 66, tick: true, labels: false, speakers: false },
   };
 }
 /** Дополняет сохранённый прогресс недостающими полями; чужой файл — ошибка. */

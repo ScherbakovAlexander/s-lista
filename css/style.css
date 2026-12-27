@@ -59,7 +59,7 @@ button.on { background: var(--blush); border-color: var(--velvet); color: var(--
 .staff .m-ok .ink { fill: var(--hit); } .staff .m-ok .stem { stroke: var(--hit); }
 .staff .m-high .ink, .staff .m-low .ink, .staff .m-miss .ink { fill: var(--off); }
 .staff .mk { font: 700 15px var(--sans); text-anchor: middle; fill: var(--off); } .staff .mk.m-ok { fill: var(--hit); }
-.staff .voice path { fill: var(--off); stroke: #fff; stroke-width: 1; } .staff .voice.ok path { fill: var(--hit); }
+.staff .n.sung .cur { stroke: var(--hit); fill: #dfeef5; }
 
 /* экран занятия: сверху ход занятия, в центре ноты, снизу кнопки */
 body.lesson main { padding: 12px 20px; }
@@ -76,6 +76,7 @@ body.lesson main { padding: 12px 20px; }
 .fb:empty { visibility: hidden; } .fb p { margin: 0; } .fb.ok { background: var(--hit-bg); color: #06435f; } .fb.off { background: var(--off-bg); color: #6d3903; } .fb.info { background: #dedad9; }
 .fb .ic { font-size: 1.7rem; line-height: 1; font-weight: 700; flex: none; width: 1.6rem; text-align: center; }
 .acts { display: flex; flex-wrap: wrap; gap: 12px; position: sticky; bottom: 0; padding: 10px 0 12px; background: var(--wall); z-index: 2; }
+.songtop { position: sticky; top: 0; z-index: 2; background: var(--wall); padding: 6px 0; min-height: 58px; display: grid; align-items: center; } .songtop .say:empty { display: none; } .songtop .fb:empty { display: none; }
 .acts:empty { display: none; }
 .acts button { flex: 1 1 auto; min-height: 66px; } .acts .go { flex-grow: 2; } .acts .quiet { flex: 0 1 auto; }
 .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 12px; }
@@ -87,13 +88,14 @@ button.right::before { content: '✓ '; }
 
 /* голос */
 .scope { background: var(--sheet); border-radius: 6px; padding: 10px 14px; }
-.scope canvas { display: block; width: 100%; height: clamp(120px, 24vh, 210px); }
+.scope canvas { display: block; width: 100%; height: clamp(104px, 19vh, 210px); }
 .say { font: 700 1.35rem/1.25 var(--sans); min-height: 1.7rem; text-align: center; } .say.ok { color: var(--hit); } .say.off { color: var(--off); }
 .big { font: 400 4rem/1 var(--serif); text-align: center; color: var(--velvet); }
 
 /* ритм */
-.lanes { display: flex; gap: 6px; width: 100%; margin: 0 auto; } .lanes span { min-width: 0; height: 54px; border: 3px solid #8f868c; border-radius: 10px; background: var(--sheet); display: flex; align-items: center; } .lanes b { flex: 1; text-align: center; font: 700 1.15rem var(--sans); color: var(--soft); }
+.lanes { display: flex; gap: 6px; width: 100%; margin: 0 auto; } .lanes span { min-width: 0; height: 54px; border: 3px solid #8f868c; border-radius: 10px; background: var(--sheet); display: flex; align-items: center; } .lanes b { flex: 1; padding-left: min(14px, 1.6vw); text-align: left; font: 700 1.15rem var(--sans); color: var(--soft); }
 .lanes .rest { border-style: dashed; background: none; } .lanes .on:not(b) { background: #f3e4e6; border-color: var(--velvet); } .lanes b.on { color: var(--velvet); text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 5px; }
+.lanes { position: relative; } .lanes .lead { border: 0; border-bottom: 3px dotted #8f868c; border-radius: 0; background: none; } .lanes i { position: absolute; left: -2px; top: -7px; bottom: -7px; width: 4px; border-radius: 2px; background: var(--velvet); pointer-events: none; } .lanes i[hidden] { display: none; }
 .beats.rise { padding: 28px 0; }
 .beats { display: flex; justify-content: center; gap: 20px; } .beats span { width: 54px; height: 54px; border-radius: 50%; border: 3px solid #8f868c; display: grid; place-items: center; font: 700 1.2rem var(--sans); color: var(--soft); background: var(--sheet); }
 .beats span.on { background: var(--velvet); border-color: var(--velvet); color: #fff; }

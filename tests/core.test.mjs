@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, onsets, total, midi, pitch, fitShift, baseShift, place, sung, name } from '../js/music.js';
 import { layout } from '../js/notation.js';
-import { detect, Tracker, Hold, segment, judge, judgeTaps, toHz, diff } from '../js/pitch.js';
+import { detect, Tracker, Hold, segment, judge, judgeTaps, judgeTimed, toHz, diff } from '../js/pitch.js';
 import { melody, rhythm, roughness, variants, rnd, CELLS } from '../js/gen.js';
 import { SONGS } from '../js/songs.js';
 import { Engine, fresh, revive, SIGHT, ORDER, TOP } from '../js/engine.js';
@@ -164,3 +164,14 @@ test('прогресс переживает сохранение; чужой ф�
 });
 test('один удачный раз не делает навык освоенным', () => { const e = new Engine(fresh()); e.markSkill('pitch', 1); assert.equal(e.level('pitch'), 1); for (let i = 0; i < 20; i++) e.markSkill('pitch', 1); assert.ok(e.level('pitch') <= 2, 'всё в один день'); });
 test('ошибка возвращается позже в том же разделе', () => { const e = new Engine(fresh()); const x = e.start(), i = x.list.findIndex(t => t.type === 'name'); x.at = i; e.again({ ...x.list[i], note: 'C4' }); const j = x.list.findIndex(t => t.retry); assert.ok(j > i + 1 && x.list[j].block === 'read'); });
+
+test('пение в темпе: ошибки по нотам, опоздание и другой строй прощаются', () => {
+  const m = [60, 62, 64, 60], st = [0, .8, 1.6, 2.4], ln = [.8, .8, .8, .8];
+  const sing = (off, lag = 0, skip = -1) => { const f = []; for (let t = 0; t < 3.8; t += .02) { const i = Math.floor((t - lag) / .8 + 1e-9); f.push({ t, midi: i < 0 || i > 3 || i === skip ? null : m[i] + (off[i] ?? 0) }); } return judgeTimed(m, st, ln, f, { tol: 55 }); };
+  assert.equal(sing([]).hits, 4); assert.equal(sing([], .35).hits, 4);
+  const e = sing([0, 0, -1.5]); assert.deepEqual(e.notes.map(x => x.hit), [true, true, false, true]); assert.ok(e.notes[2].d < 0);
+  assert.ok(sing([], 0, 1).notes[1].missed);
+  const up = sing([2, 2, 2, 2]); assert.equal(up.hits, 4); assert.ok(up.offset > 1.8);
+  assert.equal(sing([-12, -12, -12, -12]).hits, 4); assert.ok(judgeTimed(m, st, ln, []).empty);
+  const hum = judgeTimed(m, st, ln, Array.from({ length: 180 }, (_, i) => ({ t: i * .02, midi: 60 }))); assert.equal(hum.hits, 2);
+});
