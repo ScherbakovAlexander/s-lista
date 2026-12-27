@@ -180,6 +180,7 @@ export class Staff {
   /** Куда вести голос на ноте i: стрелка над станом, чтобы не закрывать ноты. d — отклонение в полутонах; попал — рамка синеет. */
   voice(i, d = 0, ok = false) {
     this.over.querySelector('.voice')?.remove(); this.gs.forEach((g, k) => g.classList.toggle('sung', ok && k === i));
+    this.over.querySelectorAll('[data-m]').forEach(m => { m.style.display = i != null && +m.dataset.m === i ? 'none' : ''; }); // живая стрелка вместо прошлой отметки
     if (i != null && !ok) this.over.insertAdjacentHTML('beforeend', `<text class="mk m-${d > 0 ? 'high' : 'low'} voice" x="${this.pos[i].x}" y="${this.pos[i].markY}">${MARK[d > 0 ? 'high' : 'low']}</text>`);
   }
   destroy() { this.ro.disconnect(); }

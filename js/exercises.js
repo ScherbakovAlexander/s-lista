@@ -399,17 +399,19 @@ export async function songScreen(ui, E, c, it, { lesson = true } = {}) {
   const line = el('<div class="say" role="status"></div>'), host = el('<div class="sheet notewin"><div class="staffbox"></div></div>'), graph = el('<div class="sheet roll"></div>'), tools = el('<div class="tools"></div>'); const songTop = el('<div class="songtop"></div>'); songTop.append(line, ui.fbEl); ui.mid.append(songTop, host, graph, tools); const roll = new Roll(graph); ui.root.classList.add('songmode'); ui.off(() => { roll.destroy(); ui.root.classList.remove('songmode'); }); ui.mid.style.justifyContent = 'flex-start'; // подсказка и разбор всегда на виду, даже если ноты прокручены
   ui.off(() => { ui.mid.style.justifyContent = ''; ui.actEl.before(ui.fbEl); });
   const say = (t = '', k = '') => { line.textContent = t; line.className = 'say ' + k; };
-  const draw = () => { bad = []; st?.destroy(); st = new Staff(host.firstElementChild, notes(), { time: s.time, key: s.key, pickup: s.pickup, lyrics: words(), labels, room: true, scale: .85 }); const n = notes(); roll.set(n, { labels: labels || !words() ? (labels ? sung(n).map(x => name(x.id)) : []) : words(), lead: s.time[0] - (s.pickup || 0), meter: s.time[0], tol: Math.max(50, E.tol) }); fitAll(); }; ui.off(() => st.destroy());
+  const draw = () => { bad = []; st?.destroy(); st = new Staff(host.firstElementChild, notes(), { time: s.time, key: s.key, pickup: s.pickup, lyrics: words(), labels, room: true, scale: .85 }); const n = notes(); roll.set(n, { labels: labels || !words() ? (labels ? sung(n).map(x => name(x.id)) : []) : words(), lead: s.time[0] - (s.pickup || 0), meter: s.time[0], tol: Math.max(50, E.tol), key: s.key }); roll.shift = shift(); fitAll(); }; ui.off(() => st.destroy());
   // Ноты и график делят место между подсказкой и кнопками: целые строки нот сверху, остальное — графику.
   const fitAll = () => {
-    if (!st || ui.dead || !host.isConnected) return; const cv = roll.cv, extra = graph.offsetHeight - cv.clientHeight, free = innerHeight - (host.getBoundingClientRect().top + scrollY) - ui.actEl.offsetHeight - 16, room = free - extra - 150;
+    if (!st || ui.dead || !host.isConnected) return; const cv = roll.cv, extra = graph.offsetHeight - cv.clientHeight, free = innerHeight - (host.getBoundingClientRect().top + scrollY) - ui.actEl.offsetHeight - 16, room = free - extra - Math.max(innerHeight < 620 ? 110 : 170, Math.min(300, free * .5));
     const base = st.rowPx() / st.o.scale * .85, sc = Math.max(.5, Math.min(.85, .85 * (room - 8) / base)); if (Math.abs(sc - st.o.scale) > .02) { st.o.scale = sc; st.draw(); }
     const rh = st.rowPx(), all = Math.round(st.svg.getBoundingClientRect().height / rh), k = Math.max(1, Math.min(all, Math.floor((room - 8) / rh))); host.style.height = Math.ceil(k * rh + 8) + 'px';
-    cv.style.height = Math.max(150, Math.min(320, free - extra - k * rh - 8)) + 'px'; roll.fit(); roll.paint(); if (st.cur != null) st.reveal(st.cur);
+    cv.style.height = Math.max(innerHeight < 620 ? 110 : 150, Math.min(360, free - extra - k * rh - 8)) + 'px'; roll.fit(); roll.paint(); if (st.cur != null) st.reveal(st.cur);
   };
   let raf = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fitAll); }); ro.observe(ui.actEl); ro.observe(songTop); addEventListener('resize', fitAll); ui.off(() => { ro.disconnect(); removeEventListener('resize', fitAll); });
   // running — что сейчас идёт. Смена фразы, темпа или высоты на ходу начинает то же самое сначала, уже по-новому.
   let running = null, bad = [];
+  // Бегунок голоса живёт всё время, пока открыта песня: и до отсчёта, и поверх рояля в наушниках.
+  ui.off(mic.sub(f => { if (running !== 'fix' && !(E.s.set.speakers && audio.sounding)) { roll.shift = shift(); roll.push(f); } }, { over: true }));
   const row = () => {
     tools.innerHTML = ''; const b = (l, f, on, title) => { const x = el(`<button class="${on ? 'on' : ''}"${on != null ? ` aria-pressed="${!!on}"` : ''}${title ? ` title="${title}"` : ''}>${l}</button>`); x.onclick = e => { if (e.detail) x.blur(); const was = running; audio.stop(); ui.fb(); f(was); row(); if (was) ui.done(was === 'fix' ? 'stop' : 'redo'); }; tools.append(x); };
     if (P > 1) { b('Вся мелодия', () => { part = -1; draw(); }, part < 0); s.phrases.forEach((_, i) => b(`Фраза ${i + 1}`, () => { part = i; draw(); }, part === i)); }
@@ -420,22 +422,22 @@ export async function songScreen(ui, E, c, it, { lesson = true } = {}) {
   draw(); row();
   // Ноты сверху ведёт рамка, под ними на графике — нужная высота и голос. Конец строки открывает следующую заранее.
   const play = async o => {
-    const n = notes(), my = st, ear = voiceOn() && running !== 'hear' && (running === 'alone' || !E.s.set.speakers);
+    const n = notes(), my = st, ear = voiceOn() && (running === 'alone' || !E.s.set.speakers);
     const p = audio.play(n, { shift: shift(), bpm, meter: s.time[0], pickup: s.pickup || 0, onNote: i => { if (n[i].rest) return; my.cursor(i); const next = my.pos[i + 1]; if (next && next.row !== my.pos[i].row) setTimeout(() => my.cur === i && my.reveal(i + 1), n[i].d * 60 / bpm * 500); }, ...o });
-    const seq = audio.seq; if (!seq) return p; roll.shift = shift(); roll.run(seq); graph.classList.toggle('deaf', !ear); const un = ear ? ui.off(mic.sub(f => roll.push(f), { over: true })) : null;
-    const f = await p; un?.(); if (roll.seq === seq) roll.halt(); my.cursor(null); return f;
+    const seq = audio.seq; if (!seq) return p; roll.shift = shift(); roll.run(seq); graph.classList.toggle('deaf', !ear);
+    const f = await p; if (roll.seq === seq) roll.halt(); my.cursor(null); return f;
   };
   /** Спеть всё подряд в темпе. Рамка идёт сама, сайт только слушает; разбор — после. → результат | null, если прервали */
   const alone = async tk => {
-    const n = notes(), S = sung(n), my = st, first = n.findIndex(x => !x.rest); my.cursor(first); say('Первая нота');
-    if (!await audio.one(S[0].midi + shift(), 1.4) || !tk.on) { my.cursor(null); return null; }
+    const n = notes(), S = sung(n), my = st, first = n.findIndex(x => !x.rest); my.cursor(first); roll.shift = shift(); roll.ready(); graph.classList.toggle('deaf', !voiceOn()); say(voiceOn() ? 'Первая нота — подпойте' : 'Первая нота');
+    if (!await audio.one(S[0].midi + shift(), 1.4) || !tk.on) { my.cursor(null); roll.halt(); return null; }
     const fr = [], un = voiceOn() ? ui.off(mic.sub(f => fr.push(f))) : null, p = play({ silent: true, count: 1, ticks: !E.s.set.speakers, tail: .55, onBeat: (b, k) => say(b < 0 ? `Приготовьтесь: ${k + 1}` : 'Пойте за рамкой') }), { start, beat } = audio.seq; my.cursor(first);
     const f = await p; un?.(); if (!f || !tk.on) return null; if (!un) return {};
     const starts = []; let t = 0; n.forEach(x => { if (!x.rest) starts.push(start + t * beat); t += x.d; });
     return judgeTimed(S.map(x => x.midi + shift()), starts, S.map(x => x.d * beat), fr, { tol: Math.max(50, E.tol) });
   };
   const fix = async () => {
-    const n = notes(); ui.fb('info', 'Рояль играет каждую неточную ноту. Повторите её — рамка перейдёт к следующей.');
+    const n = notes(); ui.fb('info', 'Повторяйте за роялем каждую неточную ноту.');
     return follow(ui, E, st, n, shift(), { playEach: true, only: bad, sc: { aim() {}, push: (fr, r) => roll.probe(st.cur, r?.d, r?.state === 'ok'), text: say }, extra: [{ label: 'Закончить разбор', v: 'stop' }] });
   };
   let v = null;
