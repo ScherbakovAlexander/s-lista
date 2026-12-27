@@ -55,7 +55,7 @@ button.on { background: var(--blush); border-color: var(--velvet); color: var(--
 .staff .lab { font: 700 9.5px var(--sans); fill: var(--velvet); text-anchor: middle; } .staff .lyr { font: 400 10.5px var(--serif); fill: var(--ink); text-anchor: middle; }
 .staff .hit { fill: transparent; } .staff .n[role] { cursor: pointer; } .staff .n[role]:hover .hit, .staff .n[role]:focus .hit { fill: rgba(110, 26, 53, .08); }
 .staff .n[role]:focus { outline: none; } .staff .n[role]:focus-visible .hit { stroke: var(--hit); stroke-width: 2; }
-.staff .cur { fill: none; } .staff .n.on .cur { fill: var(--blush); stroke: var(--velvet); stroke-width: 1; }
+.staff .cur { fill: none; mix-blend-mode: multiply; } /* линейки видны сквозь рамку */ .staff .n.on .cur { fill: var(--blush); stroke: var(--velvet); stroke-width: 1; }
 .staff .m-ok .ink { fill: var(--hit); } .staff .m-ok .stem { stroke: var(--hit); }
 .staff .m-high .ink, .staff .m-low .ink, .staff .m-miss .ink { fill: var(--off); }
 .staff .mk { font: 700 15px var(--sans); text-anchor: middle; fill: var(--off); } .staff .mk.m-ok { fill: var(--hit); }

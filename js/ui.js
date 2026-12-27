@@ -159,7 +159,7 @@ export class Roll {
     const cur = this.hot ? this.hot.b : this.now >= 0 && this.now != null ? this.at(this.now) : null, sx = this.win.scrollLeft;
     for (const b of this.bars) {
       const x = this.x(b.t) + 1.5, bw = b.d * this.u - 3, y = this.y(b.m), half = Math.max(6, (this.y(b.m - this.tol) - this.y(b.m + this.tol)) / 2), k = this.marks[b.i];
-      c.beginPath(); c.roundRect(x, y - half, bw, half * 2, Math.min(R, bw / 2)); c.fillStyle = k === 'ok' ? '#c5e0eb' : k ? '#f6dcb8' : b === cur ? '#dfb3bf' : '#efdfe2'; c.fill(); c.strokeStyle = k === 'ok' ? '#0a5f86' : k ? '#96500a' : '#6e1a35'; c.lineWidth = b === cur ? 3 : 1.5; c.stroke();
+      c.beginPath(); c.roundRect(x, y - half, bw, half * 2, Math.min(R, bw / 2)); c.fillStyle = k === 'ok' ? '#c5e0eb' : k ? '#f6dcb8' : b === cur ? '#dfb3bf' : '#efdfe2'; c.globalCompositeOperation = 'multiply'; c.fill(); c.globalCompositeOperation = 'source-over'; c.strokeStyle = k === 'ok' ? '#0a5f86' : k ? '#96500a' : '#6e1a35'; c.lineWidth = b === cur ? 3 : 1.5; c.stroke();
       if (b.label) { c.font = '400 16px "PT Sans", sans-serif'; if (c.measureText(b.label).width < bw + 6) { c.fillStyle = '#1d1a1f'; c.textBaseline = 'alphabetic'; c.fillText(b.label, x + 2, h - 6); } }
     }
     c.lineCap = c.lineJoin = 'round'; c.lineWidth = 4.5; let p = null;
